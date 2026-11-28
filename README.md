@@ -54,7 +54,45 @@ uv run python diff_snapshots.py \
   --out diff_out
 ```
 
-Resume an interrupted crawl: `uv run python crawl_reviews.py --resume <snapshot-dir>`.
+Resume an interrupted crawl:
+
+```bash
+uv run python crawl_reviews.py --resume <snapshot-dir> --venue <same venue as that snapshot>
+```
+
+> **Always pass `--venue` with `--resume`.** The venue is not read back from the
+> snapshot; without it the default (`ICLR.cc/2027/Conference`) is used and a snapshot
+> of another venue gets mixed data. If that happens, delete the snapshot and re-crawl.
+
+### Past venues (e.g. ICLR 2024–2026)
+
+The same command works for finished venues; reviews, meta-reviews and decisions are all included:
+
+```bash
+for y in 2024 2025 2026; do
+  uv run python crawl_reviews.py --venue ICLR.cc/$y/Conference --label full
+done
+uv run python export_full.py snapshots/ICLR_cc_202[456]_Conference/*_full
+```
+
+Past venues hide the venue-level review invitation, so the bulk query returns
+nothing; the crawler detects this and reads each paper's replies instead (log line
+`using direct-replies fallback`). Expect a few minutes per year (ICLR 2026: ~20k
+papers, ~76k reviews). Run long crawls inside `tmux`/`screen` or with `nohup`.
+
+### Paper-level table with decisions (`export_full.py`)
+
+`papers.csv` keeps only scores. For analysis, run `export_full.py` on one or more
+snapshot dirs; it adds to each:
+
+| File | One row per | Contents |
+|---|---|---|
+| `papers_full.csv` | paper | title, authors, keywords, primary area, TL;DR, abstract, `venue` (e.g. `ICLR 2025 Oral`), `status` (accepted / rejected / withdrawn / desk_rejected / under_review), `decision`, meta-review text, rating mean/std, confidence mean, PDF + forum URL |
+| `meta_reviews.csv` | meta-review | all meta-review fields |
+| `decisions.csv` | decision | decision + comment |
+
+`status` comes from where the paper ended up (`venueid`), `decision` from the decision
+note, so a paper accepted and later withdrawn has `decision=Accept…`, `status=withdrawn`.
 
 ### Auto-snapshot the moment reviews go public
 
@@ -76,7 +114,7 @@ Use `--once` to run it from cron, or `--notify-cmd` to run a command when done.
 | `--venue` | venue group id (default `ICLR.cc/2027/Conference`) |
 | `--label` | suffix for the snapshot directory |
 | `--kinds` | `review,meta_review,decision` (default) or `all` (adds `comment`, `rebuttal`) |
-| `--resume DIR` | continue an interrupted snapshot |
+| `--resume DIR` | continue an interrupted snapshot (pass the same `--venue` too) |
 | `--limit N` | smoke test: N notes per stream (manifest marked `partial`) |
 | `--skip-submissions` | do not download the papers themselves |
 | `--replies-mode` | `parent` (bulk), `forum` (per-paper), `auto` (default) |
@@ -90,6 +128,9 @@ snapshots/<venue>/<UTC-timestamp>_<label>/
 ├── raw/*.jsonl.gz     # notes exactly as returned by the API (archival copy)
 ├── reviews.csv        # one row per review; all content fields, content_sha256
 ├── papers.csv         # one row per paper: ratings, mean/min/max, forum URL
+├── papers_full.csv    # (export_full.py) metadata + abstract + decision + meta-review
+├── meta_reviews.csv   # (export_full.py)
+├── decisions.csv      # (export_full.py)
 ├── venue_config.json  # venue config at snapshot time
 ├── manifest.json      # counts, SHA-256 of every file, parameters, timing
 └── crawl.log
@@ -100,7 +141,11 @@ rating changes (before → after, with direction) and a unified diff of every ed
 
 ## Data
 
-This repository contains **code only**. Snapshots are hundreds of MB each
+**Ready-made data for ICLR 2024–2026** (papers with decisions and meta-reviews,
+all reviews) is in [`data/`](data/README.md) as compressed CSVs; no account or
+crawling needed.
+
+Full snapshots (`snapshots/`, including raw API JSON) are hundreds of MB each
 (`reviews.csv` alone is ~490 MB for ICLR 2027) and are git-ignored; reproduce them
 by running the crawler with your own account.
 

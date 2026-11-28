@@ -124,9 +124,34 @@ def _invitation_readable(client, inv_id: str, log) -> bool:
         oc.with_retry(client.get_invitation, inv_id, tries=2, logger=log, what=f"get_invitation({inv_id})")
         return True
     except Exception as e:
-        log.info("invitation %s not readable (%s) - reviews are probably not released",
-                 inv_id, oc.err_name(e))
+        log.info("invitation %s not readable (%s)", inv_id, oc.err_name(e))
         return False
+
+
+def _replies_visible(client, inv_id: str, vids: list[str], log, probe: int = 200) -> bool:
+    """Probe one page of papers for visible reviews among their direct replies.
+
+    Past venues (e.g. ICLR 2024-2026) hide the venue-level review invitation, so the bulk
+    parent_invitations query returns nothing and get_invitation is Forbidden - yet every
+    review is still readable as a reply of its paper.
+    """
+    suffix = "/-/" + inv_id.split("/-/")[-1]
+    for vid in vids:
+        try:
+            notes = oc.with_retry(client.get_notes, content={"venueid": vid}, details="directReplies",
+                                  limit=probe, tries=2, logger=log, what=f"probe_replies({vid})")
+        except Exception as e:
+            log.info("reply probe on %s failed (%s)", vid, oc.err_name(e))
+            continue
+        if isinstance(notes, tuple):
+            notes = notes[0]
+        for note in notes or []:
+            for reply in (getattr(note, "details", None) or {}).get("directReplies") or []:
+                if any(i.endswith(suffix) for i in reply.get("invitations") or []):
+                    log.info("reviews are visible as paper replies (probed %s)", vid)
+                    return True
+    log.info("no reviews visible yet - they are probably not released")
+    return False
 
 
 def crawl_direct_replies(client, progress, snap: Path, kinds: list[str], supers: dict,
@@ -362,12 +387,15 @@ def main(argv=None) -> int:
                 finally:
                     w.close()
 
-        # Fallback: if the bulk query found no reviews even though papers exist and the
-        # review invitation is readable, walk each paper's direct replies instead.
+        # Fallback: if the bulk query found no reviews even though papers exist, walk each
+        # paper's direct replies instead - as long as reviews are actually visible there
+        # (readable invitation, or a probe finds them; past venues hide the invitation).
         n_papers = sum(v for k, v in counts.items() if k.startswith("submissions["))
         need_fallback = args.replies_mode == "forum" or (
             args.replies_mode == "auto" and "review" in kinds and not counts.get("review")
-            and (n_papers > 0 or args.skip_submissions) and _invitation_readable(client, supers["review"], log)
+            and (n_papers > 0 or args.skip_submissions)
+            and (_invitation_readable(client, supers["review"], log)
+                 or _replies_visible(client, supers["review"], vids, log))
         )
         if need_fallback:
             harvest = [k for k in kinds if not counts.get(k)]

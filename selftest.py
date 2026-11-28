@@ -60,10 +60,11 @@ class FakeClient:
 
     def __init__(self, bump_ratings: bool = False, extra_reviews: int = 0,
                  public: bool = True, only_reviews: int | None = None,
-                 support_parent: bool = True):
+                 support_parent: bool = True, invitation_forbidden: bool = False):
         self.bump = bump_ratings
         self.public = public
         self.support_parent = support_parent
+        self.invitation_forbidden = invitation_forbidden
         self.calls = 0
         self.papers, self.reviews = [], []
         for i in range(1, N_PAPERS + 1):
@@ -121,6 +122,8 @@ class FakeClient:
         return FakeGroup()
 
     def get_invitation(self, iid, **kw):
+        if self.invitation_forbidden:
+            raise oc.openreview.OpenReviewException({"name": "ForbiddenError", "status": 403})
         return FakeNote({"id": iid, "cdate": 1762500000000})
 
     def get_notes(self, **kw):
@@ -282,6 +285,17 @@ def main() -> int:
         check(rows5[0]["paper_title"].startswith("Paper "), "fallback rows still joined to paper metadata")
         ids5 = [n["id"] for n in oc.read_jsonl(snap5 / "raw/reviews.jsonl.gz")]
         check(len(ids5) == len(set(ids5)), "fallback produced no duplicates")
+        print("\n[6] past venue: bulk query empty AND review invitation Forbidden")
+        snap6 = run("past-venue", tmp, FakeClient(support_parent=False, invitation_forbidden=True))
+        m6 = json.loads((snap6 / "manifest.json").read_text())
+        check(m6["counts"]["review"] == N_PAPERS * N_REV_PER_PAPER,
+              f"probe detects visible replies and fallback runs: {m6['counts']['review']}")
+        snap7 = run("unreleased", tmp, FakeClient(support_parent=False, invitation_forbidden=True,
+                                                   only_reviews=0))
+        m7 = json.loads((snap7 / "manifest.json").read_text())
+        check(m7["counts"]["review"] == 0 and not any(k.startswith("replies::") for k in
+              json.loads((snap7 / "_progress.json").read_text())["streams"]),
+              "unreleased venue: no reviews visible -> no full replies walk")
         check(watch_and_crawl is not None, "watcher module importable")
 
         print("\nALL CHECKS PASSED")
