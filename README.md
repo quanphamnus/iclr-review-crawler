@@ -141,8 +141,8 @@ rating changes (before → after, with direction) and a unified diff of every ed
 
 ## Data
 
-**Ready-made data for ICLR 2024–2026** (papers with decisions and meta-reviews,
-all reviews) is in [`data/`](data/README.md) as compressed CSVs; no account or
+**Ready-made data for ICLR 2024–2027** (papers with decisions and meta-reviews,
+all reviews; for 2027 both the initial and the final reviews) is in [`data/`](data/README.md) as compressed CSVs; no account or
 crawling needed.
 
 Full snapshots (`snapshots/`, including raw API JSON) are hundreds of MB each
