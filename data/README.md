@@ -96,7 +96,7 @@ data/iclr2027/
   still `under_review` for every non-withdrawn, non-desk-rejected paper, and `venue` does not
   say Oral/Poster.
 - 76 reviews belong to papers no longer in the venue's paper list.
-- PDFs (238 GB) are not in git. They are in a private Hugging Face dataset,
+- PDFs (238 GB) are not in git. They are in the Hugging Face dataset
   `ngocquanofficial/iclr2027-submissions`, at `pdf_path` (`pdfs/<first character of the id,
   lowercased>/<forum>.pdf`); 42,695 papers have one (`has_pdf`). A PDF is the version on
   OpenReview when it was downloaded (2026-11-17 to 2026-11-20), often a revision made during the
